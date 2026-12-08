@@ -80,6 +80,8 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.cos
 
+private enum class SortMode { NEWEST, OLDEST, NEAREST }
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var globe: GlobeView
@@ -99,6 +101,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var searchInput: EditText
     private lateinit var filtersButton: TextView
     private lateinit var resultCount: TextView
+    private lateinit var sortButton: TextView
     private lateinit var clearFilters: TextView
     private lateinit var emptyLabel: TextView
     private lateinit var loadingLabel: TextView
@@ -127,7 +130,7 @@ class MainActivity : AppCompatActivity() {
     private var shape: String? = null
     private var yearStart = 1910
     private var yearEnd = 2026
-    private var newestFirst = true
+    private var sortMode = SortMode.NEWEST
     private var limit = 200
     private var spinning = true
     private var savedOnly = false
@@ -255,6 +258,7 @@ class MainActivity : AppCompatActivity() {
         searchInput = findViewById(R.id.searchInput)
         filtersButton = findViewById(R.id.filtersButton)
         resultCount = findViewById(R.id.resultCount)
+        sortButton = findViewById(R.id.sortButton)
         clearFilters = findViewById(R.id.clearFilters)
         emptyLabel = findViewById(R.id.emptyLabel)
         loadingLabel = findViewById(R.id.loadingLabel)
@@ -301,6 +305,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         filtersButton.setOnClickListener { showFilters() }
+        sortButton.setOnClickListener { cycleSort() }
         clearFilters.setOnClickListener { resetFilters(clearSearch = true) }
         moreButton.setOnClickListener {
             limit += 200
@@ -342,6 +347,7 @@ class MainActivity : AppCompatActivity() {
         }
         updateNearChip()
         updateOnThisDay()
+        updateSortChip()
 
         autoSpin.setOnClickListener {
             spinning = !spinning
@@ -602,8 +608,10 @@ class MainActivity : AppCompatActivity() {
                 savedOnly = false
                 activeCaseId = null
                 areaSearchActive = false
+                if (sortMode == SortMode.NEAREST) sortMode = SortMode.NEWEST
                 syncRadarToGlobe()
                 buildLegend()
+                updateSortChip()
                 updateClearVisibility()
                 scheduleRefresh()
             },
@@ -640,11 +648,14 @@ class MainActivity : AppCompatActivity() {
                     areaSearchActive = true
                     areaLat = if (hoverLat.isFinite()) hoverLat else 14.0
                     areaLon = if (hoverLon.isFinite()) hoverLon else 18.0
+                    sortMode = SortMode.NEAREST
                 } else {
                     areaSearchActive = false
+                    if (sortMode == SortMode.NEAREST) sortMode = SortMode.NEWEST
                 }
                 syncRadarToGlobe()
                 buildLegend()
+                updateSortChip()
                 updateClearVisibility()
                 refresh()
             },
@@ -810,7 +821,8 @@ class MainActivity : AppCompatActivity() {
             else -> hoverLon
         }
 
-        if (distOriginLat.isFinite() && filtered.size > 1) {
+        val activeSort = effectiveSortMode
+        if (activeSort == SortMode.NEAREST && distOriginLat.isFinite() && filtered.size > 1) {
             val cosLat = cos(Math.toRadians(distOriginLat))
             val packed = LongArray(filtered.size)
             for (i in filtered.indices) {
@@ -828,7 +840,7 @@ class MainActivity : AppCompatActivity() {
             val copy = ArrayList<Sighting>(filtered.size)
             for (p in packed) copy.add(filtered[p.toInt()])
             for (i in filtered.indices) filtered[i] = copy[i]
-        } else if (!newestFirst) {
+        } else if (activeSort == SortMode.OLDEST) {
             filtered.reverse()
         }
 
@@ -864,7 +876,20 @@ class MainActivity : AppCompatActivity() {
                 .filter { it.hasPosition && LiveTikTokFetcher.isInUkRegion(it.lat, it.lon) && matches(it, text) }
                 .sortedBy { distanceKm(hoverLat, hoverLon, it.lat, it.lon) }
             if (ukClips.isNotEmpty()) {
-                filtered.addAll(0, ukClips)
+                if (activeSort == SortMode.NEAREST) {
+                    filtered.addAll(0, ukClips)
+                } else {
+                    // Keep the chosen date order instead of pinning nearby clips on top.
+                    val order = if (activeSort == SortMode.OLDEST) {
+                        compareBy<Sighting> { it.date }.thenBy { it.id }
+                    } else {
+                        compareByDescending<Sighting> { it.date }.thenByDescending { it.id }
+                    }
+                    for (clip in ukClips) {
+                        val at = filtered.binarySearch(clip, order)
+                        filtered.add(if (at >= 0) at else -(at + 1), clip)
+                    }
+                }
             }
         }
 
@@ -923,6 +948,7 @@ class MainActivity : AppCompatActivity() {
         nearLat = Double.NaN
         nearLon = Double.NaN
         updateNearChip()
+        updateSortChip()
         val data = dataset
         if (data != null) {
             yearStart = data.minYear
@@ -2267,9 +2293,11 @@ class MainActivity : AppCompatActivity() {
                 else -> {
                     nearLat = Double.NaN
                     nearLon = Double.NaN
+                    if (sortMode == SortMode.NEAREST) sortMode = SortMode.NEWEST
                 }
             }
             updateNearChip()
+            updateSortChip()
             updateClearVisibility()
             scheduleRefresh()
             return
@@ -2335,10 +2363,12 @@ class MainActivity : AppCompatActivity() {
         }
         nearLat = location.latitude
         nearLon = location.longitude
+        sortMode = SortMode.NEAREST
         stopSpin()
         globe.flyTo(nearLat, nearLon, 3.2)
         globe.zoomTo(3.2)
         updateNearChip()
+        updateSortChip()
         updateClearVisibility()
         scheduleRefresh()
     }
@@ -2350,6 +2380,34 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.near_button)
         }
+    }
+
+    private val hasDistanceOrigin: Boolean
+        get() = nearLat.isFinite() || (areaSearchActive && areaLat.isFinite())
+
+    private val effectiveSortMode: SortMode
+        get() = if (sortMode == SortMode.NEAREST && !hasDistanceOrigin) SortMode.NEWEST else sortMode
+
+    private fun cycleSort() {
+        sortMode = when (sortMode) {
+            SortMode.NEWEST -> SortMode.OLDEST
+            SortMode.OLDEST -> if (hasDistanceOrigin) SortMode.NEAREST else SortMode.NEWEST
+            SortMode.NEAREST -> SortMode.NEWEST
+        }
+        CyberSfx.tick()
+        updateSortChip()
+        scheduleRefresh()
+    }
+
+    private fun updateSortChip() {
+        if (sortMode == SortMode.NEAREST && !hasDistanceOrigin) sortMode = SortMode.NEWEST
+        val label = when (sortMode) {
+            SortMode.NEWEST -> getString(R.string.newest)
+            SortMode.OLDEST -> getString(R.string.oldest)
+            SortMode.NEAREST -> getString(R.string.nearest)
+        }
+        sortButton.text = if (sortMode == SortMode.NEAREST) "⌖ $label" else "⇅ $label"
+        sortButton.contentDescription = "${getString(R.string.sort)}: $label"
     }
 
     override fun onRequestPermissionsResult(
@@ -2633,6 +2691,7 @@ class MainActivity : AppCompatActivity() {
         val shapeField = view.findViewById<LinearLayout>(R.id.dialogShapeField)
         val sortNew = view.findViewById<TextView>(R.id.dialogSortNew)
         val sortOld = view.findViewById<TextView>(R.id.dialogSortOld)
+        val sortNearest = view.findViewById<TextView>(R.id.dialogSortNearest)
         val sourceNote = view.findViewById<TextView>(R.id.dialogSourceNote)
         val timeChips = view.findViewById<LinearLayout>(R.id.dialogTimeChips)
 
@@ -2662,19 +2721,30 @@ class MainActivity : AppCompatActivity() {
         sourceNote.text = getString(R.string.report_source)
 
         fun renderSort() {
-            styleSort(sortNew, newestFirst)
-            styleSort(sortOld, !newestFirst)
+            val mode = effectiveSortMode
+            styleSort(sortNew, mode == SortMode.NEWEST)
+            styleSort(sortOld, mode == SortMode.OLDEST)
+            sortNearest.visibility = if (hasDistanceOrigin) View.VISIBLE else View.GONE
+            styleSort(sortNearest, mode == SortMode.NEAREST)
+            updateSortChip()
         }
         renderSort()
         sortNew.setOnClickListener {
-            newestFirst = true
+            sortMode = SortMode.NEWEST
             renderSort()
             scheduleRefresh()
         }
         sortOld.setOnClickListener {
-            newestFirst = false
+            sortMode = SortMode.OLDEST
             renderSort()
             scheduleRefresh()
+        }
+        sortNearest.setOnClickListener {
+            if (hasDistanceOrigin) {
+                sortMode = SortMode.NEAREST
+                renderSort()
+                scheduleRefresh()
+            }
         }
 
         shapeField.setOnClickListener {

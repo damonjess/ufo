@@ -553,10 +553,33 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:ellipsize="end"
                     android:fontFamily="monospace"
                     android:letterSpacing="0.14"
+                    android:maxLines="1"
                     android:textAllCaps="true"
                     android:textColor="@color/muted"
+                    android:textSize="9.5sp" />
+
+                <TextView
+                    android:id="@+id/sortButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:letterSpacing="0.1"
+                    android:minHeight="36dp"
+                    android:paddingStart="6dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/newest"
+                    android:textAllCaps="true"
+                    android:textColor="@color/mint"
                     android:textSize="9.5sp" />
 
                 <TextView

@@ -35,6 +35,7 @@
     <string name="all_shapes">All shapes</string>
     <string name="newest">Newest</string>
     <string name="oldest">Oldest</string>
+    <string name="nearest">Nearest</string>
     <string name="filters_title">Filters</string>
     <string name="filters_subtitle">Narrow the atlas by era, years or shape.</string>
     <string name="close">Close</string>

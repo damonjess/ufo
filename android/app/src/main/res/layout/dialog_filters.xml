@@ -225,6 +225,21 @@
                         android:text="@string/oldest"
                         android:textAllCaps="true"
                         android:textSize="9.5sp" />
+
+                    <TextView
+                        android:id="@+id/dialogSortNearest"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:letterSpacing="0.05"
+                        android:paddingStart="10dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="6dp"
+                        android:text="@string/nearest"
+                        android:textAllCaps="true"
+                        android:textSize="9.5sp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
