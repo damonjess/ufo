@@ -50,3 +50,13 @@ jobs:
           gh release create "$GITHUB_REF_NAME"
           android/app/build/outputs/apk/debug/app-debug.apk#Sightings-debug.apk
           --generate-notes
+      - name: Publish the latest debug build
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest \
+            --title "Latest debug build" \
+            --notes "Automated debug build from master. Debug-signed and installable; not a Play Store release." \
+            --prerelease
+          gh release upload latest android/app/build/outputs/apk/debug/app-debug.apk#Sightings-debug.apk --clobber
