@@ -1,6 +1,7 @@
 package com.sightings.atlas.data
 
 import android.content.Context
+import android.util.Log
 import com.sightings.atlas.model.Sighting
 import com.sightings.atlas.model.coordLabel
 import com.sightings.atlas.model.formatDate
@@ -10,6 +11,8 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 data class CaseEvidence(
     val id: String,
@@ -389,6 +392,8 @@ class CaseFileStore(private val context: Context) {
     }
 
     private fun load() {
+        // A write queued by a previous Activity instance must land before we read the file.
+        runCatching { writeExecutor.submit {}.get() }
         cases.clear()
         annotations.clear()
         if (!file.exists()) {
@@ -490,78 +495,101 @@ class CaseFileStore(private val context: Context) {
     }
 
     private fun save() {
-        runCatching {
-            val root = JSONObject()
-            val casesArr = JSONArray()
-            for (c in cases.values) {
-                val obj = JSONObject()
-                obj.put("id", c.id)
-                obj.put("name", c.name)
-                obj.put("createdAt", c.createdAt)
-                val idArr = JSONArray()
-                for (id in c.reportIds) idArr.put(id)
-                obj.put("reportIds", idArr)
-                obj.put("status", c.status)
-                obj.put("priority", c.priority)
-                obj.put("summary", c.summary)
-                obj.put("nextAction", c.nextAction)
-                obj.put("conclusion", c.conclusion)
-                val evidenceArr = JSONArray()
-                for (e in c.evidence) {
-                    evidenceArr.put(
-                        JSONObject().apply {
-                            put("id", e.id)
-                            put("kind", e.kind)
-                            put("title", e.title)
-                            put("url", e.url)
-                            put("reliability", e.reliability)
-                            put("notes", e.notes)
-                            put("addedAt", e.addedAt)
-                        },
-                    )
-                }
-                obj.put("evidence", evidenceArr)
-                val hypothesesArr = JSONArray()
-                for (h in c.hypotheses) {
-                    hypothesesArr.put(
-                        JSONObject().apply {
-                            put("id", h.id)
-                            put("label", h.label)
-                            put("status", h.status)
-                            put("confidence", h.confidence)
-                            put("supporting", h.supporting)
-                            put("contradicting", h.contradicting)
-                            put("updatedAt", h.updatedAt)
-                        },
-                    )
-                }
-                obj.put("hypotheses", hypothesesArr)
-                casesArr.put(obj)
-            }
-            val annArr = JSONArray()
-            for (ann in annotations.values) {
-                if (ann.isEmpty) continue
-                val obj = JSONObject()
-                obj.put("reportId", ann.reportId)
-                obj.put("note", ann.note)
-                obj.put("updatedAt", ann.updatedAt)
-                val tagArr = JSONArray()
-                for (t in ann.tags) tagArr.put(t)
-                obj.put("tags", tagArr)
-                annArr.put(obj)
-            }
-            root.put("cases", casesArr)
-            root.put("annotations", annArr)
-            val tmp = File(context.filesDir, "case_files.json.tmp")
-            tmp.writeText(root.toString())
-            tmp.copyTo(file, overwrite = true)
-            tmp.delete()
+        val snapshot = try {
+            buildSnapshotJson()
+        } catch (t: Throwable) {
+            Log.e("CaseFileStore", "Could not serialise case files", t)
+            return
+        }
+        val savedIds = allSavedCache.map { it.toString() }.toSet()
+        writeExecutor.execute {
+            try {
+                val tmp = File(context.filesDir, "case_files.json.tmp")
+                tmp.writeText(snapshot)
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
 
-            // Keep legacy saved_ids synced for any callers still reading SharedPreferences
-            context.getSharedPreferences("atlas_prefs", Context.MODE_PRIVATE)
-                .edit()
-                .putStringSet("saved_ids", allSavedCache.map { it.toString() }.toSet())
-                .apply()
+                // Keep legacy saved_ids synced for any callers still reading SharedPreferences
+                context.getSharedPreferences("atlas_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet("saved_ids", savedIds)
+                    .apply()
+            } catch (t: Throwable) {
+                Log.e("CaseFileStore", "Could not persist case files", t)
+            }
+        }
+    }
+
+    /** Serialises the in-memory state; the file write happens on [writeExecutor]. */
+    private fun buildSnapshotJson(): String {
+        val root = JSONObject()
+        val casesArr = JSONArray()
+        for (c in cases.values) {
+            val obj = JSONObject()
+            obj.put("id", c.id)
+            obj.put("name", c.name)
+            obj.put("createdAt", c.createdAt)
+            val idArr = JSONArray()
+            for (id in c.reportIds) idArr.put(id)
+            obj.put("reportIds", idArr)
+            obj.put("status", c.status)
+            obj.put("priority", c.priority)
+            obj.put("summary", c.summary)
+            obj.put("nextAction", c.nextAction)
+            obj.put("conclusion", c.conclusion)
+            val evidenceArr = JSONArray()
+            for (e in c.evidence) {
+                evidenceArr.put(
+                    JSONObject().apply {
+                        put("id", e.id)
+                        put("kind", e.kind)
+                        put("title", e.title)
+                        put("url", e.url)
+                        put("reliability", e.reliability)
+                        put("notes", e.notes)
+                        put("addedAt", e.addedAt)
+                    },
+                )
+            }
+            obj.put("evidence", evidenceArr)
+            val hypothesesArr = JSONArray()
+            for (h in c.hypotheses) {
+                hypothesesArr.put(
+                    JSONObject().apply {
+                        put("id", h.id)
+                        put("label", h.label)
+                        put("status", h.status)
+                        put("confidence", h.confidence)
+                        put("supporting", h.supporting)
+                        put("contradicting", h.contradicting)
+                        put("updatedAt", h.updatedAt)
+                    },
+                )
+            }
+            obj.put("hypotheses", hypothesesArr)
+            casesArr.put(obj)
+        }
+        val annArr = JSONArray()
+        for (ann in annotations.values) {
+            if (ann.isEmpty) continue
+            val obj = JSONObject()
+            obj.put("reportId", ann.reportId)
+            obj.put("note", ann.note)
+            obj.put("updatedAt", ann.updatedAt)
+            val tagArr = JSONArray()
+            for (t in ann.tags) tagArr.put(t)
+            obj.put("tags", tagArr)
+            annArr.put(obj)
+        }
+        root.put("cases", casesArr)
+        root.put("annotations", annArr)
+        return root.toString()
+    }
+
+    private companion object {
+        /** One writer for the process, so re-created Activities cannot pile up threads. */
+        val writeExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "case-file-writer").apply { isDaemon = true }
         }
     }
 }

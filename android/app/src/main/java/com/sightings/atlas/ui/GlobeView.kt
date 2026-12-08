@@ -1035,8 +1035,8 @@ class GlobeView @JvmOverloads constructor(
                 if (known == -1) {
                     if (clusterCount < clusterPool.size) {
                         val cluster = clusterPool[clusterCount]
-                        cluster.sx = px.toDouble()
-                        cluster.sy = py.toDouble()
+                        cluster.sx = px
+                        cluster.sy = py
                         cluster.count = 1
                         cluster.lat = pin.lat
                         cluster.lon = pin.lon
@@ -1048,8 +1048,8 @@ class GlobeView @JvmOverloads constructor(
                 } else {
                     val cluster = clusterPool[known]
                     cluster.count++
-                    cluster.sx += px.toDouble()
-                    cluster.sy += py.toDouble()
+                    cluster.sx += px
+                    cluster.sy += py
                 }
                 continue
             }

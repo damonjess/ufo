@@ -4,10 +4,9 @@ import android.content.Context
 import com.sightings.atlas.model.Sighting
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -21,6 +20,9 @@ object BulkImporter {
 
     private const val FILE_NAME = "imported_sightings.json"
     private const val ID_OFFSET = 1_000_000
+
+    /** Whole documents are parsed in memory, so refuse imports that could exhaust the heap. */
+    private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
 
     fun customFile(context: Context): File = File(context.filesDir, FILE_NAME)
 
@@ -49,8 +51,7 @@ object BulkImporter {
         parseSighting: (JSONObject) -> Sighting?,
         outNewSightings: MutableList<Sighting>,
     ): ImportResult {
-        val text = BufferedReader(InputStreamReader(input, Charsets.UTF_8), 32_768)
-            .use { it.readText().trim().removePrefix("\uFEFF") }
+        val text = readBounded(input).trim().removePrefix("\uFEFF")
         if (text.isEmpty()) return ImportResult(0, 0, 0)
 
         val persisted = loadPersistedJson(context)
@@ -130,6 +131,23 @@ object BulkImporter {
         }
 
         return ImportResult(added, skipped, persisted.length())
+    }
+
+    /** Reads at most [MAX_IMPORT_BYTES] bytes and closes the stream. */
+    private fun readBounded(input: InputStream): String {
+        val buffer = ByteArrayOutputStream(64 * 1024)
+        val chunk = ByteArray(32 * 1024)
+        input.use { stream ->
+            while (true) {
+                val read = stream.read(chunk)
+                if (read < 0) break
+                check(buffer.size() + read <= MAX_IMPORT_BYTES) {
+                    "Import is larger than ${MAX_IMPORT_BYTES / (1024 * 1024)} MB"
+                }
+                buffer.write(chunk, 0, read)
+            }
+        }
+        return buffer.toString(Charsets.UTF_8.name())
     }
 
     private fun dedupKey(date: String, place: String, lat: Double, lon: Double): String {

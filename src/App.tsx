@@ -34,6 +34,12 @@ const MAX_Y = Math.max(
   ...VIDEO_POINTS.map((v) => v.y),
   ...SOCIAL_POINTS.map((v) => v.y),
 );
+/** An era clamped to the years actually present in the archive. */
+const eraRange = (era: (typeof ERAS)[number]): [number, number] => [
+  Math.max(MIN_Y, era.from),
+  Math.min(MAX_Y, era.to),
+];
+
 const COUNTRIES = new Set(ALL.map((s) => s.co)).size;
 const BIN = 5;
 const BIN_START = Math.floor(MIN_Y / BIN) * BIN;
@@ -88,9 +94,10 @@ export default function App() {
   const filtered = useMemo(
     () =>
       base
-        .filter((s) => s.y >= range[0] && s.y <= range[1])
+        // Social mode hides the year controls, so a report-era range must not hide posts.
+        .filter((s) => mode === "social" || (s.y >= range[0] && s.y <= range[1]))
         .sort((a, b) => (sort === "new" ? b.d.localeCompare(a.d) : a.d.localeCompare(b.d))),
-    [base, range, sort],
+    [base, mode, range, sort],
   );
 
   const globePoints = useMemo(
@@ -116,8 +123,14 @@ export default function App() {
   }, [base]);
   const binMax = Math.max(1, ...bins.map((b) => b.n));
 
-  const activeEra = ERAS.find((e) => e.from === range[0] && e.to === range[1])?.key ?? null;
-  const isFiltered = q !== "" || shape !== "all" || range[0] !== MIN_Y || range[1] !== MAX_Y;
+  const activeEra =
+    ERAS.find((e) => {
+      const [from, to] = eraRange(e);
+      return from === range[0] && to === range[1];
+    })?.key ?? null;
+  const yearFilterActive = mode !== "social" && (range[0] !== MIN_Y || range[1] !== MAX_Y);
+  const shapeFilterActive = mode === "reports" && shape !== "all";
+  const isFiltered = q !== "" || yearFilterActive || shapeFilterActive;
 
   const select = (s: Sighting | null) => setSelected(s);
 
@@ -213,7 +226,7 @@ export default function App() {
                   <button
                     key={e.key}
                     className={`chip ${activeEra === e.key ? "is-on" : ""}`}
-                    onClick={() => setRange([Math.max(MIN_Y, e.from), Math.min(MAX_Y, e.to)])}
+                    onClick={() => setRange(eraRange(e))}
                     style={activeEra === e.key ? { borderColor: e.color, color: e.color } : undefined}
                   >
                     {e.short}

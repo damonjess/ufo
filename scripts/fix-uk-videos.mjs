@@ -471,5 +471,5 @@ async function updateSocialWithRealTikToks(paths) {
   console.log(`social.json: ${cleaned.length} pure TikTok clips saved.`);
 }
 
-updateVideos(["android/app/src/main/assets/data/videos.json", "src/data/videos.json", "app/src/main/assets/data/videos.json"]);
-updateSocialWithRealTikToks(["android/app/src/main/assets/data/social.json", "src/data/social.json", "app/src/main/assets/data/social.json"]);
+updateVideos(["android/app/src/main/assets/data/videos.json", "src/data/videos.json"]);
+updateSocialWithRealTikToks(["android/app/src/main/assets/data/social.json", "src/data/social.json"]);

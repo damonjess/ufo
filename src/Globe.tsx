@@ -508,12 +508,27 @@ export default function Globe({ sightings, selected, onSelect, autoRotate, onUse
     endPointer(e);
   };
 
-  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const p = localPoint(e);
-    zoomToward(view.current.zoom * Math.exp(-e.deltaY * 0.0022), p.x, p.y);
-    onUserRotate();
-  };
+  // React registers wheel listeners passively at the root, so preventDefault() there is a
+  // no-op. A native non-passive listener keeps the page still while the globe zooms.
+  const onUserRotateRef = useRef(onUserRotate);
+  onUserRotateRef.current = onUserRotate;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      zoomToward(
+        view.current.zoom * Math.exp(-e.deltaY * 0.0022),
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+      );
+      onUserRotateRef.current();
+    };
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", handleWheel);
+  }, []);
 
   return (
     <div className="globe" ref={wrapRef}>
@@ -534,7 +549,6 @@ export default function Globe({ sightings, selected, onSelect, autoRotate, onUse
             view.current.dirty = true;
           }
         }}
-        onWheel={onWheel}
       />
       <div className="globe-tip" ref={tipRef} aria-hidden={hover ? "false" : "true"}>
         {hover && (

@@ -6,8 +6,9 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.13.0'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21'
+        classpath 'com.android.tools.build:gradle:8.13.2'
+        // AGP 8.13.2's R8 understands Kotlin 2.3 metadata; newer Kotlin would warn at R8 time.
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21'
     }
 }
 

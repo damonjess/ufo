@@ -2275,35 +2275,58 @@ class MainActivity : AppCompatActivity() {
             return
         }
         nearRadiusKm = 100.0
-        val granted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
+        if (hasLocationPermission()) {
             locateNow()
         } else {
             ActivityCompat.requestPermissions(
                 this,
-                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION),
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
                 REQUEST_LOCATION,
             )
         }
     }
 
+    /** Coarse is enough to search nearby; fine only unlocks the GPS provider. */
+    private fun hasLocationPermission(): Boolean =
+        hasFineLocation() ||
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasFineLocation(): Boolean =
+        ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+
     private fun locateNow() {
         val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        var best: Location? = null
-        try {
-            for (provider in listOf(
+        // GPS last-known fixes require the fine permission. Ask for it, but if the user grants
+        // only approximate location, fall back to the providers that coarse access allows.
+        val providers = if (hasFineLocation()) {
+            listOf(
                 LocationManager.GPS_PROVIDER,
                 LocationManager.NETWORK_PROVIDER,
                 LocationManager.PASSIVE_PROVIDER,
-            )) {
-                val candidate = manager?.getLastKnownLocation(provider) ?: continue
-                if (best == null || candidate.time > best.time) best = candidate
-            }
-        } catch (_: SecurityException) {
-            best = null
+            )
+        } else {
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        }
+        var best: Location? = null
+        for (provider in providers) {
+            // A provider we cannot read must not stop the remaining ones from answering.
+            val candidate = try {
+                manager?.getLastKnownLocation(provider)
+            } catch (_: SecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } ?: continue
+            if (best == null || candidate.time > best.time) best = candidate
         }
         val location = best
         if (location == null) {
@@ -2336,7 +2359,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_LOCATION) return
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
             locateNow()
         } else {
             Toast.makeText(this, R.string.no_location_permission, Toast.LENGTH_SHORT).show()
@@ -2449,8 +2472,8 @@ class MainActivity : AppCompatActivity() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 setTextColor(colorOf(R.color.dim))
                 gravity = Gravity.CENTER
-                minWidth = dp(44f).toInt()
-                minHeight = dp(44f).toInt()
+                minWidth = dp(44f)
+                minHeight = dp(44f)
                 contentDescription = getString(R.string.close)
                 setOnClickListener { dialog.dismiss() }
             },

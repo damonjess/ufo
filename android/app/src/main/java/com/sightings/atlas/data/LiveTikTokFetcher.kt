@@ -1640,7 +1640,7 @@ object LiveTikTokFetcher {
             if (xhr) reqBuilder.header("X-Requested-With", "XMLHttpRequest")
             httpClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return null
-                resp.body?.string()
+                resp.body.string()
             }
         }.getOrNull()
     }
@@ -1667,7 +1667,7 @@ object LiveTikTokFetcher {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
-                resp.body?.string()
+                resp.body.string()
             }
         }.getOrNull()
     }
